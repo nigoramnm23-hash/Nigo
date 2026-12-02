@@ -1,13 +1,13 @@
 {
   "final_model": "Logistic Regression",
   "strategy": {
-    "Logistic Regression": "No balancing",
+    "Logistic Regression": "Class weights",
     "Decision Tree": "No balancing",
     "Random Forest": "No balancing",
     "Gradient Boosting": "No balancing"
   },
   "thresholds": {
-    "Logistic Regression": 0.23,
+    "Logistic Regression": 0.62,
     "Decision Tree": 0.19,
     "Random Forest": 0.21,
     "Gradient Boosting": 0.28
@@ -75,5 +75,20 @@
     "valid": 0.15497869043006587,
     "test": 0.1545912437039907
   },
-  "sklearn": "1.9.1"
+  "sklearn": "1.9.1",
+  "protocol_strategy": {
+    "Logistic Regression": "No balancing",
+    "Decision Tree": "No balancing",
+    "Random Forest": "No balancing",
+    "Gradient Boosting": "No balancing"
+  },
+  "override": {
+    "models": {
+      "Logistic Regression": {
+        "protocol": "No balancing",
+        "deployed": "Class weights"
+      }
+    },
+    "reason": "Supervisor requested that the imbalanced target be handled in the deployed model; applied although it lowers AP and worsens calibration."
+  }
 }

@@ -7,7 +7,8 @@ import pandas as pd
 from sklearn.calibration import calibration_curve
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import (accuracy_score, average_precision_score, balanced_accuracy_score, brier_score_loss,
-                             confusion_matrix, f1_score, log_loss, precision_score, recall_score, roc_auc_score)
+                             confusion_matrix, f1_score, fbeta_score, log_loss, precision_score, recall_score,
+                             roc_auc_score)
 from sklearn.model_selection import (GridSearchCV, RandomizedSearchCV, StratifiedKFold, cross_validate,
                                      learning_curve)
 
@@ -154,6 +155,24 @@ def choose(imb):
     return t, strategies, final
 
 
+# Deployment override (NOT part of the pre-registered protocol) -----------------------------------
+# The protocol in `choose` keeps 'No balancing' because no balancing strategy raised CV AP.
+# Following supervisor feedback that the imbalanced target be handled explicitly in the deployed
+# model, the final model is deployed with class weights ('weighted' balancing). Section 12 of the
+# notebook and the report document that this does NOT improve ranking (AP) and worsens probability
+# calibration (Brier); it is applied on request, not because the evidence supports it.
+OVERRIDE = {"Logistic Regression": "Class weights"}
+
+
+def apply_override(strategies):
+    """Return (deployed_strategies, protocol_strategies). Deployed strategies carry the documented
+    supervisor override; protocol strategies are the untouched output of `choose`."""
+    protocol = dict(strategies)
+    deployed = dict(strategies)
+    deployed.update({k: v for k, v in OVERRIDE.items() if k in deployed})
+    return deployed, protocol
+
+
 # 5 ------------------------------------------------------------------ threshold (validation only)
 GRID_T = np.round(np.arange(0.02, 0.91, 0.01), 2)
 
@@ -163,15 +182,19 @@ def threshold_table(y, p):
     for t in GRID_T:
         hat = p >= t
         rows.append({"Threshold": t, "Precision": precision_score(y, hat, zero_division=0), "Recall": recall_score(y, hat),
-                     "F1": f1_score(y, hat, zero_division=0), "Accuracy": accuracy_score(y, hat),
+                     "F1": f1_score(y, hat, zero_division=0),
+                     "F2": fbeta_score(y, hat, beta=2, zero_division=0),
+                     "F0.5": fbeta_score(y, hat, beta=0.5, zero_division=0), "Accuracy": accuracy_score(y, hat),
                      "Balanced accuracy": balanced_accuracy_score(y, hat), "Flagged share": hat.mean(),
                      "False positives": int((hat & (y == 0)).sum()), "Missed users": int((~hat & (y == 1)).sum())})
     return pd.DataFrame(rows)
 
 
-def best_threshold(y, p):
-    f1 = [f1_score(y, p >= t, zero_division=0) for t in GRID_T]
-    return float(GRID_T[int(np.argmax(f1))])
+def best_threshold(y, p, beta=1.0):
+    """Threshold maximising F-beta on the given set. beta=1 (F1) is the pre-registered rule;
+    beta=2 (F2) weights recall more and is reported for comparison."""
+    f = [fbeta_score(y, p >= t, beta=beta, zero_division=0) for t in GRID_T]
+    return float(GRID_T[int(np.argmax(f))])
 
 
 def thresholds(train, valid, best, strategies):
@@ -195,6 +218,8 @@ def metrics(y, p, t, w=None):
             "Precision": precision_score(y, hat, zero_division=0, sample_weight=w),
             "Recall (TPR)": recall_score(y, hat, sample_weight=w), "TNR": tn / (tn + fp) if w is None else np.nan,
             "F1": f1_score(y, hat, zero_division=0, sample_weight=w),
+            "F2": fbeta_score(y, hat, beta=2, zero_division=0, sample_weight=w),
+            "F0.5": fbeta_score(y, hat, beta=0.5, zero_division=0, sample_weight=w),
             "ROC-AUC": roc_auc_score(y, p, sample_weight=w), "AP (PR-AUC)": average_precision_score(y, p, sample_weight=w),
             "Brier": brier_score_loss(y, p, sample_weight=w), "Log loss": log_loss(y, p, sample_weight=w),
             "TP": tp, "FP": fp, "FN": fn, "TN": tn}
@@ -345,11 +370,17 @@ def weight_sensitivity(train, valid, name, params, strategy):
     return save(pd.DataFrame(rows), "weight_sensitivity")
 
 
-def save_metadata(final, strategies, th, best, splits):
+def save_metadata(final, strategies, th, best, splits, protocol_strategy=None):
     import sklearn
     meta = {"final_model": final, "strategy": strategies, "thresholds": th, "best_params": best, "seed": cfg.SEED,
             "features": cfg.FEATURES, "rows": {k: len(v) for k, v in splits.items()},
             "positive_rate": {k: float(v[cfg.TARGET].mean()) for k, v in splits.items()},
             "sklearn": sklearn.__version__}
+    if protocol_strategy is not None and protocol_strategy != strategies:
+        meta["protocol_strategy"] = protocol_strategy
+        meta["override"] = {"models": {k: {"protocol": protocol_strategy[k], "deployed": strategies[k]}
+                                       for k in strategies if protocol_strategy.get(k) != strategies[k]},
+                            "reason": "Supervisor requested that the imbalanced target be handled in the "
+                                      "deployed model; applied although it lowers AP and worsens calibration."}
     (cfg.MODELS / "metadata.json").write_text(json.dumps(meta, indent=2))
     return meta

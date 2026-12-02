@@ -8,15 +8,17 @@ This is a consumer-behaviour study. It is **not** a credit-risk, eligibility, pr
 
 ## Results (held-out test set, n = 2,581)
 
-| Model | AP (PR-AUC) | ROC-AUC | Brier | Threshold | Precision | Recall | F1 |
-|---|---|---|---|---|---|---|---|
-| Dummy (base rate) | 0.155 | 0.500 | 0.131 | 0.50 | 0.00 | 0.00 | 0.00 |
-| **Logistic Regression (selected)** | **0.426** | **0.789** | **0.109** | 0.23 | 0.38 | 0.56 | 0.45 |
-| Decision Tree | 0.350 | 0.748 | 0.116 | 0.19 | 0.32 | 0.59 | 0.41 |
-| Random Forest | 0.426 | 0.784 | 0.111 | 0.21 | 0.34 | 0.61 | 0.44 |
-| Gradient Boosting | 0.426 | 0.791 | 0.109 | 0.28 | 0.42 | 0.47 | 0.44 |
+| Model | AP (PR-AUC) | ROC-AUC | Brier | Threshold | Precision | Recall | F1 | F2 |
+|---|---|---|---|---|---|---|---|---|
+| Dummy (base rate) | 0.155 | 0.500 | 0.131 | 0.50 | 0.00 | 0.00 | 0.00 | 0.00 |
+| **Logistic Regression (final, class-weighted)** | 0.423 | 0.789 | 0.184 | 0.62 | 0.38 | 0.57 | 0.46 | 0.52 |
+| Decision Tree | 0.350 | 0.748 | 0.116 | 0.19 | 0.32 | 0.59 | 0.41 | 0.50 |
+| Random Forest | 0.426 | 0.784 | 0.111 | 0.21 | 0.34 | 0.61 | 0.44 | 0.53 |
+| Gradient Boosting | 0.426 | 0.791 | 0.109 | 0.28 | 0.42 | 0.47 | 0.44 | 0.46 |
 
-Selection rule (fixed before results): the simplest model within one standard error of the best cross-validated AP.
+**Model selection** (rule fixed before results): the simplest model within one standard error of the best cross-validated average precision — Logistic Regression.
+
+**Class imbalance and the deployment override.** Five strategies were compared (no balancing, class weights, random oversampling, SMOTENC, random undersampling). None improved cross-validated AP and all worsened probability calibration, so the pre-registered protocol used *no balancing* and tuned the decision threshold instead. On supervisor request the final model is **deployed with class weights** (`class_weight='balanced'`, the row above). This leaves ranking essentially unchanged (AP 0.423 vs 0.426, ROC-AUC 0.789) but worsens calibration (Brier 0.184 vs 0.109) and reaches the same precision/recall as the unbalanced model at a higher threshold (0.62 instead of 0.23). F1 balances precision and recall; F2 weights recall twice as heavily. The override is recorded in `models/metadata.json` (`protocol_strategy` vs `strategy`).
 
 ## Quick start
 

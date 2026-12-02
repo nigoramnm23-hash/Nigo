@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 from imblearn.over_sampling import SMOTENC, RandomOverSampler
 from imblearn.pipeline import Pipeline as ImbPipeline
+from imblearn.under_sampling import RandomUnderSampler
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
@@ -16,7 +17,7 @@ from sklearn.tree import DecisionTreeClassifier
 
 from . import config as cfg
 
-STRATEGIES = ["No balancing", "Class weights", "Random oversampling", "SMOTENC"]
+STRATEGIES = ["No balancing", "Class weights", "Random oversampling", "SMOTENC", "Random undersampling"]
 MODEL_NAMES = ["Logistic Regression", "Decision Tree", "Random Forest", "Gradient Boosting"]
 
 
@@ -121,6 +122,9 @@ def build(name, params=None, strategy="No balancing", features=None, derive=True
     if strategy == "Random oversampling":
         return ImbPipeline([fe, ("prep", preprocessor(features, derive, scale, credit_missing)),
                             ("sample", RandomOverSampler(random_state=cfg.SEED)), clf])
+    if strategy == "Random undersampling":
+        return ImbPipeline([fe, ("prep", preprocessor(features, derive, scale, credit_missing)),
+                            ("sample", RandomUnderSampler(random_state=cfg.SEED)), clf])
     if strategy == "SMOTENC":
         num, ords, nom = _columns(features, derive)
         n_cont = len(num) + len(ords)

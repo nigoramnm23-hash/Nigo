@@ -275,19 +275,21 @@ def coefs(t, top=20):
 
 
 def imbalance(imb):
-    fig, axes = plt.subplots(1, 3, figsize=(11, 4), sharey=True)
+    fig, axes = plt.subplots(1, 3, figsize=(11.5, 4.2), sharey=True)
     strat = list(imb.Strategy.unique())
-    cols = [C["user"], "#2A78D6", "#EB6834", "#6250D6"]
+    cols = [C["user"], "#2A78D6", "#EB6834", "#6250D6", "#D4A017"]
     models = list(imb.Model.unique())
+    n = len(strat)
+    width = 0.8 / n
     for ax, (m, t) in zip(axes, [("CV AP", "CV average precision (higher better)"), ("CV Brier", "CV Brier score (lower better)"),
                                  ("Recall @0.50", "Validation recall at 0.50")]):
         for k, s in enumerate(strat):
             d = imb[imb.Strategy == s].set_index("Model").loc[models]
-            ax.barh(np.arange(len(models)) + (k - 1.5) * .2, d[m], height=.18, color=cols[k], label=s)
+            ax.barh(np.arange(len(models)) + (k - (n - 1) / 2) * width, d[m], height=width * 0.9, color=cols[k % len(cols)], label=s)
         ax.set_yticks(range(len(models)), models); ax.set_title(t, fontsize=9.5); ax.grid(axis="y", visible=False)
     axes[0].invert_yaxis()
     h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower center", ncol=4, bbox_to_anchor=(.5, -.06))
+    fig.legend(h, l, loc="lower center", ncol=n, bbox_to_anchor=(.5, -.08), fontsize=8.5)
     return _save(fig, "26_imbalance")
 
 

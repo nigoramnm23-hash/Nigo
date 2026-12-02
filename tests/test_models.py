@@ -28,7 +28,7 @@ def test_saved_metrics_are_recomputable(name):
     res = pd.read_csv(cfg.TABLES / "test_metrics.csv").set_index("Model")
     pr = pd.read_csv(cfg.TABLES / "test_predictions.csv")
     m = ex.metrics(pr["y"].to_numpy(), pr[name].to_numpy(), META["thresholds"].get(name, 0.5))
-    for k in ["Accuracy", "Precision", "Recall (TPR)", "F1", "ROC-AUC", "AP (PR-AUC)", "Brier", "TP", "FP", "FN", "TN"]:
+    for k in ["Accuracy", "Precision", "Recall (TPR)", "F1", "F2", "F0.5", "ROC-AUC", "AP (PR-AUC)", "Brier", "TP", "FP", "FN", "TN"]:
         assert np.isclose(m[k], res.loc[name, k], atol=1e-9), k
 
 
@@ -48,7 +48,13 @@ def test_threshold_comes_from_validation_data_only(splits):
 def test_selection_follows_the_written_protocol():
     imb = pd.read_csv(cfg.TABLES / "imbalance_experiments.csv")
     sel, strategies, final = ex.choose(imb)
-    assert final == FINAL and strategies == META["strategy"]
+    assert final == FINAL
+    # choose() reproduces the pre-registered protocol choice (before the documented override)
+    protocol = META.get("protocol_strategy", META["strategy"])
+    assert strategies == protocol
+    # the deployed strategy equals the protocol choice plus the supervisor-requested override
+    deployed, _ = ex.apply_override(dict(strategies))
+    assert deployed == META["strategy"]
     best = sel.loc[sel["CV AP"].idxmax()]
     chosen = sel[sel.Selected].iloc[0]
     assert chosen["CV AP"] >= best["CV AP"] - best["CV AP SE"]
@@ -56,9 +62,17 @@ def test_selection_follows_the_written_protocol():
 
 def test_models_beat_the_baseline():
     res = pd.read_csv(cfg.TABLES / "test_metrics.csv").set_index("Model")
+    override = set(META.get("override", {}).get("models", {}))
     for n in pl.MODEL_NAMES:
+        # Every model beats the no-skill base rate on ranking quality.
         assert res.loc[n, "AP (PR-AUC)"] > 2 * res.loc["Dummy", "AP (PR-AUC)"]
-        assert res.loc[n, "Brier"] < res.loc["Dummy", "Brier"]
+        if n in override:
+            # Documented supervisor override: class weighting inflates probabilities, so the deployed
+            # model's calibration (Brier) is deliberately worse than the base rate. This asserts the
+            # trade-off rather than hiding it; remove the override and this model must beat the baseline.
+            assert res.loc[n, "Brier"] > res.loc["Dummy", "Brier"]
+        else:
+            assert res.loc[n, "Brier"] < res.loc["Dummy", "Brier"]
 
 
 @pytest.fixture(scope="module")
